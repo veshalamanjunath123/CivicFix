@@ -30,6 +30,7 @@ public class Department {
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }
 
+    @com.fasterxml.jackson.annotation.JsonProperty("isActive")
     public boolean isActive() { return isActive; }
     public void setActive(boolean active) { isActive = active; }
 
