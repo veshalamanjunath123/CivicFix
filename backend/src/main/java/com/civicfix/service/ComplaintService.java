@@ -55,7 +55,8 @@ public class ComplaintService {
     @Transactional
     public Complaint create(User citizen, ComplaintRequest request, MultipartFile image) {
         Complaint complaint = new Complaint();
-        complaint.setComplaintCode("TMP-" + UUID.randomUUID()); // replaced after insert
+        // Placeholder, replaced after insert. Must fit complaint_code VARCHAR(20).
+        complaint.setComplaintCode("TMP-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16));
         complaint.setCitizenId(citizen.getId());
         complaint.setCategory(request.getCategory());
         complaint.setDescription(request.getDescription());
