@@ -1,130 +1,200 @@
-# Smart Civic Issue Reporting System (CivicReport Pro)
+# CivicFix — Smart Civic Issue Reporting & Resolution Platform
 
-A world-class, production-grade full-stack web application designed to bridge the gap between citizens and city officials. This platform ensures transparency and accountability through a mandatory "Proof-of-Work" system and encourages civic engagement through gamification.
+A full-stack civic complaint management system where **citizens report public-infrastructure problems** (potholes, broken streetlights, drainage issues…) and **government staff resolve them** through a controlled, auditable workflow.
 
-## 🚀 Key Features
-
-### 🏛️ Dual Dashboard System
-- **Citizen Portal**: Report issues (potholes, garbage, lighting) with image attachments. Track resolution progress in real-time.
-- **Admin Dashboard**: Centralized hub for city officials to monitor, prioritize, and manage community concerns.
-
-### 🛡️ Verified Accountability (Proof-of-Work)
-- **Mandatory Documentation**: Admins must upload "Work Started" and "Work Resolved" photos to transition an issue through its lifecycle.
-- **Strict Workflow**: Enforced status transitions (Pending → In Progress → Resolved) to prevent data manipulation.
-
-### 🏆 Gamification (Citizen Score)
-- **Point System**: Earn +10 points for every valid report and +20 points when your reported issue is successfully resolved.
-- **Impact Tracker**: Users can see their total contribution to the community via a dedicated "Citizen Impact" scorecard.
-
-### 📊 Real-Time Analytics
-- **Admin Insights**: Instant overview of total reports, pending tasks, and successful resolutions via a clean analytics dashboard.
-- **Public Feed**: A searchable community feed showing real-time civic activity filtered by location.
+> Built as a portfolio project demonstrating session-based Spring Security, JDBC-only data access, enforced state machines, file-upload security and a role-based React UI.
 
 ---
 
-## 🛠️ Technology Stack
+## Problem statement
 
-### Backend (Java)
-- **Framework**: Spring Boot 3.2.5
-- **Data Access**: **JDBC (JdbcTemplate)** - Strictly no ORM/Hibernate as per project requirements.
-- **Database**: MySQL 8.0+
-- **Build Tool**: Maven
+Citizens have no structured channel to report civic issues, and there is no accountability trail showing *who* handled a complaint, *when*, and *what proof of work* was provided. CivicFix solves this with a role-based workflow, mandatory photo evidence at every work stage, SLA tracking and a complete audit history.
 
-### Frontend (React)
-- **Framework**: React 18 (Vite)
-- **Styling**: Vanilla CSS (Custom Design System)
-- **Icons**: Lucide-React
-- **API Client**: Axios
+## Objectives
 
----
+- Let any citizen register and submit a complaint with a photo — **no admin involvement needed to start**.
+- Route complaints through a strict lifecycle enforced in the service layer.
+- Require photo proof when staff start and complete work.
+- Give admins real-time dashboards, SLA/overdue tracking and staff workload analytics.
+- Keep every action auditable via `complaint_history`.
 
-## 📁 Project Structure
+## Main features
 
-```text
-/backend
-  /src/main/java/com/civic
-    /config      <- CORS & Static Resource configurations
-    /controller  <- REST Endpoints
-    /model       <- Data Transfer Objects (Issue, Stats)
-    /repository  <- JDBC Database logic
-    /service     <- Business & Workflow logic
-  /uploads       <- Locally stored proof images
-  pom.xml
+| Area | Features |
+|---|---|
+| Citizen | Register/login, submit complaint (multipart + photo), filter/paginate own complaints, detail view with timeline, comments, confirm resolution, reopen with reason |
+| Staff | View only own assignments, start work (photo required), complete work (photo + remarks required), comment |
+| Admin | Review → verify → reject(with reason) → assign(dept + staff + priority), change priority (SLA recalculated), departments CRUD, staff & citizen account management, workload stats, overdue list, dashboard analytics |
+| Platform | Session auth (no JWT), BCrypt, CSRF protection, role-based routing, secure attachment downloads, file signature validation |
 
-/frontend
-  /src
-    /components  <- Reusable UI elements
-    /pages       <- Main Dashboard views
-    /services    <- Axios API integration
-    /styles      <- Global Design System
-  vite.config.js
+## Technology stack
+
+**Backend** — Java 17 · Spring Boot 3.5.16 · Spring MVC · **Spring JDBC (JdbcTemplate only — no JPA/Hibernate)** · MySQL 8 · Spring Security (session auth) · BCrypt · Maven · JUnit 5 + Mockito
+
+**Frontend** — React 18 · JavaScript · Vite · React Router 7 · Axios · CSS3 design system · lucide-react icons
+
+## Architecture
+
+```
+React SPA (Vite, :3000)  ──/api proxy──▶  Spring Boot (:8080)  ──▶  MySQL (civicfix_db)
+        session cookie JSESSIONID + XSRF-TOKEN (CSRF)         JdbcTemplate parameterized SQL
 ```
 
----
+- Controllers handle HTTP only; services hold business logic + authorization; repositories hold all SQL.
+- Authentication is **server-side session** based — no tokens in localStorage.
+- Files are stored on disk as UUID names; only metadata + secure download URLs in the DB/API.
 
-## 💻 Setup & Execution Guide
+See [`docs/architecture.md`](docs/architecture.md) for the full picture.
 
-### 1. Database Setup
-1. Ensure MySQL is running on your machine.
-2. Create the database:
-   ```sql
-   CREATE DATABASE civic_app;
-   ```
-3. Run the provided `schema.sql` to create tables and seed the admin user.
+## Database design
 
-### 2. Backend Execution
-1. Navigate to the `/backend` folder.
-2. Open `src/main/resources/application.properties` and update your MySQL credentials (`username` and `password`).
-3. Run the following command:
-   ```bash
-   mvn spring-boot:run
-   ```
-4. Confirm the server is running at `http://localhost:8080`.
+9 tables: `roles`, `users`, `user_roles` (one role/user), `departments`, `staff_assignments`, `complaints`, `complaint_history`, `complaint_comments`, `complaint_attachments`.
 
-### 3. Frontend Execution
-1. Navigate to the `/frontend` folder.
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
-3. Start the development server:
-   ```bash
-   npm run dev
-   ```
-4. Access the application at `http://localhost:5173`.
+See [`docs/database-design.md`](docs/database-design.md) for ERD, columns and constraints.
 
----
+## Repository layout
 
-## 🔌 API Documentation
+```
+backend/src/main/java/com/civicfix/
+  config/       SecurityConfig (session+CSRF+CORS), WebConfig removed
+  controller/   Auth, Complaint, Admin, Staff, Attachment controllers
+  service/      AuthService, ComplaintService, AdminService, AdminUserService,
+                DepartmentService, StaffService, TransitionRules, FileStorageService
+  repository/   JdbcTemplate repositories (User, Role, Complaint, History,
+                Comment, Attachment, Department, StaffAssignment)
+  model/        Entities (User, Complaint, Department, …)
+  dto/          Request/response objects (never expose entities or passwords)
+  security/     SecurityUser, CustomUserDetailsService, ActiveAccountFilter
+  exception/    GlobalExceptionHandler + typed exceptions
+frontend/src/
+  api/          axios instance (withCredentials + CSRF interceptor) + 4 API modules
+  context/      AuthContext (session restore via /api/auth/me)
+  components/   Layout, route guards, StatusBadge, Pagination, Modal, shared ComplaintDetail
+  pages/        auth/, citizen/, staff/, admin/, common/
+```
 
-### **Issue Management**
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `GET` | `/api/issues` | Fetch all reported issues |
-| `GET` | `/api/issues/stats` | Get analytics and citizen score |
-| `POST` | `/api/issues` | Report a new issue (Multipart/Form-Data) |
-| `PUT` | `/api/issues/{id}/status` | Update status with mandatory proof |
-| `GET` | `/api/issues/search` | Search issues by location |
+## API overview
 
-#### **Example: Status Update**
-- **Request**: `PUT /api/issues/1/status?status=In Progress`
-- **Body**: `proof: [File Attachment]`
-- **Validation**: Rejects if "proof" is missing or if the status jump is invalid (e.g. Pending to Resolved).
+~30 REST endpoints under `/api/**`. Highlights:
 
----
+- `POST /api/auth/register|login`, `POST /api/auth/logout`, `GET /api/auth/me`
+- `POST /api/complaints` (multipart), `GET /api/complaints/my` (filters+pagination)
+- `POST /api/complaints/{id}/comments|confirm|reopen`
+- `POST /api/admin/complaints/{id}/review|verify|reject|assign`, `PATCH …/priority`
+- `GET/POST/PUT/PATCH /api/admin/departments|staff|citizens`, `GET …/workload`, `GET …/dashboard/stats`
+- `GET /api/staff/assignments`, `POST …/{id}/start|complete` (multipart proof)
+- `GET /api/attachments/{id}/download` (authorized)
 
-## 📸 Screenshots & Workflow Demo
+Full reference: [`docs/api-documentation.md`](docs/api-documentation.md)
 
-1. **Citizen View**: Fill the form → Upload photo → See your "Citizen Score" increase.
-2. **Admin View**: Open Dashboard → Click "Start Work" → Upload Photo → Status changes to "In Progress".
-3. **Resolution**: Click "Resolve" → Upload "After" Photo → Citizen earns bonus points.
+## Authentication & authorization
 
----
+- **Session-based**: login creates an HTTP session, rotates the session ID (fixation protection) and stores the SecurityContext server-side. `JSESSIONID` cookie is `HttpOnly`, `SameSite=Lax`.
+- **CSRF**: enabled via `CookieCsrfTokenRepository`; the `XSRF-TOKEN` cookie is echoed back in the `X-XSRF-TOKEN` header by an Axios interceptor.
+- **Roles**: `CITIZEN` (own complaints only), `STAFF` (assigned complaints only), `ADMIN` (everything). Enforced at three layers: URL rules → `@AuthenticationPrincipal` identity → service-level ownership checks.
+- **Deactivation**: `ActiveAccountFilter` re-checks `is_active` on every authenticated request — a deactivated user loses access immediately, not just at next login.
+- Public registration **always** creates CITIZEN accounts; staff/admin accounts are admin-created only.
 
-## 🔮 Future Improvements
-- **Google Maps Integration**: Pinpoint exact issue coordinates.
-- **Push Notifications**: Notify citizens instantly when their issue status changes.
-- **Admin Approval System**: Add a "Review" stage before rewarding points.
+## Complaint lifecycle
 
----
-Built with ❤️ for a better society.
+```
+SUBMITTED ──review──▶ UNDER_REVIEW ──verify──▶ VERIFIED ──assign──▶ ASSIGNED
+    │                      │                                          │ start(work)
+    └──reject──▶ REJECTED  └──reject──▶ REJECTED                IN_PROGRESS
+                                                                    │ complete(work+remarks)
+                                                              RESOLVED ──citizen confirm──▶ CITIZEN_CONFIRMED
+                                                                   │ citizen reopen
+                                                              REOPENED ──re-assign──▶ ASSIGNED
+```
+
+Transitions are whitelisted per role in `TransitionRules`; every change writes a `complaint_history` row inside the same `@Transactional` block as the status update.
+
+## SLA
+
+Set at assignment: `sla_due_at = now + {CRITICAL:1d, HIGH:3d, MEDIUM:7d, LOW:14d}`. Changing priority on an assigned complaint **recalculates** the SLA from that moment. Overdue = `sla_due_at < NOW()` and status not terminal.
+
+## Installation
+
+### Prerequisites
+
+- JDK 17+ (developed on JDK 25 — `java.version=17` target works on both)
+- Maven 3.9+
+- MySQL 8+
+- Node.js 18+
+
+### 1. Database setup (MySQL Workbench or CLI)
+
+```sql
+CREATE DATABASE IF NOT EXISTS civicfix_db;
+CREATE USER IF NOT EXISTS 'civicfix'@'localhost' IDENTIFIED BY 'choose_a_strong_password';
+GRANT ALL PRIVILEGES ON civicfix_db.* TO 'civicfix'@'localhost';
+FLUSH PRIVILEGES;
+```
+
+Then run, in order:
+
+```
+schema.sql   -- creates all 9 tables (run once on a fresh DB)
+data.sql     -- seeds roles, departments and demo accounts
+```
+
+Both scripts contain `USE civicfix_db;` — run them against your MySQL server as an admin user. For an **existing** database created by an older version, apply the scripts in `db/` (`migration_v1_to_v2.sql`, `migration_v2_to_v3.sql`) instead — they are additive and preserve data.
+
+### 2. Backend
+
+```powershell
+cd backend
+$env:DB_USERNAME="civicfix"; $env:DB_PASSWORD="choose_a_strong_password"
+mvn spring-boot:run          # http://localhost:8080
+```
+
+### 3. Frontend
+
+```powershell
+cd frontend
+npm install
+npm run dev                  # http://localhost:3000 (proxies /api -> :8080)
+```
+
+Production frontend build: `npm run build` → serve `frontend/dist` statically (see `docs/deployment.md`).
+
+## Environment variables
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `DB_USERNAME` | MySQL user | `root` |
+| `DB_PASSWORD` | MySQL password | **required** |
+| `COOKIE_SECURE` | `Secure` flag on session cookie — set `true` behind HTTPS | `false` |
+| `VITE_API_URL` | Frontend axios base URL for split-origin deployments | `''` (same-origin/proxy) |
+
+## Demo accounts (local development only — change before any real use)
+
+| Role | Email | Password |
+|---|---|---|
+| ADMIN | `admin@civicfix.app` | `Admin@123` |
+| STAFF | `staff@civicfix.app` | `Staff@123` |
+| CITIZEN | `citizen@civicfix.app` | `Citizen@123` |
+
+> ⚠️ These are seeded with BCrypt hashes for local demos. **Never deploy with them.**
+
+## Testing
+
+```powershell
+cd backend; mvn clean test    # 79 tests: unit (Mockito) + MockMvc integration
+cd frontend; npm run lint     # ESLint (react + react-hooks)
+npm run build                 # production bundle check
+```
+
+See [`docs/testing-guide.md`](docs/testing-guide.md).
+
+## Demo
+
+A step-by-step demo script is in [`docs/demo-script.md`](docs/demo-script.md). Screenshots can be added under `docs/screenshots/`.
+
+## Future improvements
+
+Email notifications on status changes · scheduled SLA breach alerts · file-storage abstraction (S3) · complaint upvoting · map view for geo-tagged complaints · refresh-token-free SPA session hardening · pagination on staff assignments endpoint · admin audit-log page.
+
+## License
+
+Portfolio project — all rights reserved.

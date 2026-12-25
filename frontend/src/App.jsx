@@ -1,134 +1,77 @@
-import React, { useState, useEffect } from 'react'
-import { BrowserRouter as Router, Routes, Route, Link, Navigate, useNavigate, useLocation } from 'react-router-dom'
-import UserDashboard from './pages/UserDashboard'
-import AdminDashboard from './pages/AdminDashboard'
-import Login from './pages/Login'
-import Signup from './pages/Signup'
-import Profile from './pages/Profile'
-import ProtectedRoute from './components/ProtectedRoute'
-import { authService } from './services/api'
-import { LayoutDashboard, User, LogOut, LogIn, UserPlus, Globe } from 'lucide-react'
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import Layout from './components/layout/Layout';
+import { ProtectedRoute, RoleRoute } from './components/protected/ProtectedRoute';
 
-function AppContent() {
-  const [user, setUser] = useState(authService.getCurrentUser());
-  const navigate = useNavigate();
-  const location = useLocation();
+import Login from './pages/auth/Login';
+import Register from './pages/auth/Register';
+import CitizenDashboard from './pages/citizen/CitizenDashboard';
+import CreateComplaint from './pages/citizen/CreateComplaint';
+import MyComplaints from './pages/citizen/MyComplaints';
+import CitizenComplaintDetails from './pages/citizen/ComplaintDetails';
+import StaffDashboard from './pages/staff/StaffDashboard';
+import AssignedComplaints from './pages/staff/AssignedComplaints';
+import StaffComplaintDetails from './pages/staff/StaffComplaintDetails';
+import AdminDashboard from './pages/admin/AdminDashboard';
+import ManageComplaints from './pages/admin/ManageComplaints';
+import AdminComplaintDetails from './pages/admin/ComplaintDetails';
+import ManageDepartments from './pages/admin/ManageDepartments';
+import ManageStaff from './pages/admin/ManageStaff';
+import ManageCitizens from './pages/admin/ManageCitizens';
+import Unauthorized from './pages/common/Unauthorized';
+import NotFound from './pages/common/NotFound';
 
-  useEffect(() => {
-    setUser(authService.getCurrentUser());
-  }, [location]);
+/** Sends logged-in users to their role home; everyone else to /login. */
+function HomeRedirect() {
+  const { user } = useAuth();
+  if (!user) return <Navigate to="/login" replace />;
+  return <Navigate to={{ CITIZEN: '/citizen', STAFF: '/staff', ADMIN: '/admin' }[user.role] || '/login'} replace />;
+}
 
-  const handleLogout = () => {
-    authService.logout();
-    setUser(null);
-    navigate('/login');
-  };
-
+export default function App() {
   return (
-    <div className="app-container">
-      <header>
-        <div className="logo">
-          <Link to="/" style={{ textDecoration: 'none', color: 'inherit' }}>
-            <h1>CivicReport Pro</h1>
-            <p style={{margin: 0, fontSize: '0.8rem', color: 'var(--text-secondary)'}}>Smart Civic Issue Tracking</p>
-          </Link>
-        </div>
-        <nav>
-          {/* Public Link */}
-          <Link to="/" className={location.pathname === '/' ? 'active' : ''}>
-            <Globe size={18} /> Community Feed
-          </Link>
-
-          {user ? (
-            <>
-              {/* Common Auth Links */}
-              <Link to="/dashboard" className={location.pathname === '/dashboard' ? 'active' : ''}>
-                <LayoutDashboard size={18} /> Dashboard
-              </Link>
-              
-              {/* Admin specific */}
-              {user.role === 'ADMIN' && (
-                <Link to="/admin" className={location.pathname === '/admin' ? 'active' : ''}>
-                  Admin Panel
-                </Link>
-              )}
-
-              <Link to="/profile" className={location.pathname === '/profile' ? 'active' : ''}>
-                <User size={18} /> Profile
-              </Link>
-              
-              <button onClick={handleLogout} className="btn-logout" style={{ 
-                background: 'none', 
-                border: 'none', 
-                color: '#ef4444', 
-                cursor: 'pointer', 
-                display: 'flex', 
-                alignItems: 'center', 
-                gap: '0.5rem',
-                fontWeight: '500'
-              }}>
-                <LogOut size={18} /> Logout
-              </button>
-            </>
-          ) : (
-            <>
-              <Link to="/login" className={location.pathname === '/login' ? 'active' : ''}>
-                <LogIn size={18} /> Login
-              </Link>
-              <Link to="/signup" className={location.pathname === '/signup' ? 'active' : ''}>
-                <UserPlus size={18} /> Signup
-              </Link>
-            </>
-          )}
-        </nav>
-      </header>
-
-      <main>
+    <AuthProvider>
+      <BrowserRouter>
         <Routes>
-          {/* Public Home Page - Shows all issues */}
-          <Route path="/" element={<UserDashboard publicView={true} />} />
-          
-          {/* Auth Routes */}
+          {/* Public pages */}
           <Route path="/login" element={<Login />} />
-          <Route path="/signup" element={<Signup />} />
-          
-          {/* Protected Routes */}
-          <Route path="/dashboard" element={
-            <ProtectedRoute>
-              <UserDashboard />
-            </ProtectedRoute>
-          } />
-          
-          <Route path="/profile" element={
-            <ProtectedRoute>
-              <Profile />
-            </ProtectedRoute>
-          } />
-          
-          <Route path="/admin" element={
-            <ProtectedRoute adminOnly={true}>
-              <AdminDashboard />
-            </ProtectedRoute>
-          } />
+          <Route path="/register" element={<Register />} />
+          <Route path="/" element={<HomeRedirect />} />
 
-          {/* Catch all */}
-          <Route path="*" element={<Navigate to="/" replace />} />
+          {/* Any authenticated user */}
+          <Route element={<ProtectedRoute />}>
+            <Route element={<Layout />}>
+              {/* Citizen routes */}
+              <Route element={<RoleRoute roles={['CITIZEN']} />}>
+                <Route path="/citizen" element={<CitizenDashboard />} />
+                <Route path="/citizen/new" element={<CreateComplaint />} />
+                <Route path="/citizen/complaints" element={<MyComplaints />} />
+                <Route path="/citizen/complaints/:id" element={<CitizenComplaintDetails />} />
+              </Route>
+
+              {/* Staff routes */}
+              <Route element={<RoleRoute roles={['STAFF']} />}>
+                <Route path="/staff" element={<StaffDashboard />} />
+                <Route path="/staff/assignments" element={<AssignedComplaints />} />
+                <Route path="/staff/assignments/:complaintId" element={<StaffComplaintDetails />} />
+              </Route>
+
+              {/* Admin routes */}
+              <Route element={<RoleRoute roles={['ADMIN']} />}>
+                <Route path="/admin" element={<AdminDashboard />} />
+                <Route path="/admin/complaints" element={<ManageComplaints />} />
+                <Route path="/admin/complaints/:id" element={<AdminComplaintDetails />} />
+                <Route path="/admin/departments" element={<ManageDepartments />} />
+                <Route path="/admin/staff" element={<ManageStaff />} />
+                <Route path="/admin/citizens" element={<ManageCitizens />} />
+              </Route>
+            </Route>
+          </Route>
+
+          <Route path="/unauthorized" element={<Unauthorized />} />
+          <Route path="*" element={<NotFound />} />
         </Routes>
-      </main>
-      
-      <footer style={{marginTop: '4rem', padding: '2rem 0', borderTop: '1px solid var(--border-color)', textAlign: 'center', color: 'var(--text-secondary)', fontSize: '0.875rem'}}>
-        &copy; 2026 Smart Civic Issue Reporting System. Built for society.
-      </footer>
-    </div>
+      </BrowserRouter>
+    </AuthProvider>
   );
 }
-
-function App() {
-  return (
-    <Router>
-      <AppContent />
-    </Router>
-  );
-}
-
-export default App
