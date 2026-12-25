@@ -32,5 +32,6 @@ public class UserResponse {
     public String getPhone() { return phone; }
     public String getRole() { return role; }
     public Long getDepartmentId() { return departmentId; }
+    @com.fasterxml.jackson.annotation.JsonProperty("isActive")
     public boolean isActive() { return isActive; }
 }
