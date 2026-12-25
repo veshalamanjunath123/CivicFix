@@ -65,79 +65,65 @@ Internet ──▶ Nginx (TLS, :443)
 
 5. **Run as services**: `systemd` units for `java -jar …` and `nginx`, or PM2/`nohup` for a quick demo.
 
-## Option B — Vercel frontend + Railway/Render backend (free-tier friendly)
+## Option B — Vercel frontend (proxy to Railway backend) — recommended
 
 ```
-Browser ──▶ https://civicfix.vercel.app          (React static build)
-                │  XHR withCredentials + X-XSRF-TOKEN
-                ▼
-        https://<app>.up.railway.app/api/*       (Spring Boot, Dockerfile)
+Browser ──▶ https://civicfix.vercel.app               (React static build)
                 │
-        MySQL (Railway MySQL plugin / TiDB Cloud / Aiven)
+                ├── /         → serve React SPA
+                └── /api/*    → proxy → https://<app>.up.railway.app/api/*
+                                            │
+                                    Spring Boot (Railway)
+                                            │
+                                    MySQL (Railway MySQL plugin)
 ```
 
-Cross-site cookies require **SameSite=None + Secure** on both the session and CSRF cookies — both are now env-configurable.
+**Same-origin via Vercel rewrites** → session/CSRF cookies work without cross-site hacks. No `VITE_API_URL` needed; no CORS changes required.
 
-### B1. Database (pick one)
+### B1. Database (Railway MySQL plugin)
 
-- **Railway**: create project → add **MySQL** plugin → note `MYSQL_PUBLIC_URL`/`DATABASE_URL`.
-- **TiDB Cloud / Aiven**: create a free MySQL-compatible DB → note host/port/user/password.
-- Run `schema.sql` then `data.sql` once against it (any MySQL client — `mysql -h HOST -u USER -p DBNAME < schema.sql`).
+Railway → Add **MySQL** plugin to the project → Railway injects `MYSQL_PUBLIC_URL`. Run `schema.sql` then `data.sql` once against it (any MySQL client — `mysql -h HOST -u USER -p DBNAME < schema.sql`).
 
-### B2. Backend (Railway example — Render works the same with the included `backend/Dockerfile`)
+### B2. Backend (Railway)
 
 1. Railway → **New Project → Deploy from GitHub repo** → select `CivicFix` → set **root directory `backend`** (Dockerfile is auto-detected).
-2. Add the **MySQL** plugin to the same project → Railway injects `MYSQL_PUBLIC_URL`; reference it or set vars manually:
+2. Add the **MySQL** plugin to the same project → set env vars:
 
    | Variable | Value |
    |---|---|
-   | `DB_USERNAME` | MySQL user |
-   | `DB_PASSWORD` | MySQL password |
-   | `SPRING_DATASOURCE_URL` | `jdbc:mysql://HOST:PORT/civicfix_db?useSSL=true&serverTimezone=UTC` (Railway gives a `MYSQL_PUBLIC_URL` in `mysql://` form — convert it) |
+   | `DB_USERNAME` | MySQL user (from Railway MySQL plugin) |
+   | `DB_PASSWORD` | MySQL password (from Railway MySQL plugin) |
+   | `SPRING_DATASOURCE_URL` | `jdbc:mysql://HOST:PORT/civicfix_db?useSSL=true&serverTimezone=UTC` (convert Railway's `mysql://` URL) |
    | `COOKIE_SECURE` | `true` |
-   | `SESSION_COOKIE_SAMESITE` | `None` |
-   | `APP_CSRF_COOKIE_SAMESITE` | `None` |
-   | `APP_CORS_ALLOWED_ORIGINS` | `https://<your-app>.vercel.app` |
 
-   > Env mapping: `app.cors.allowed.origins` → `APP_CORS_ALLOWED_ORIGINS`, `app.csrf.cookie.samesite` → `APP_CSRF_COOKIE_SAMESITE` (comma-separated for the origins list).
+   Note: CORS/cookie SameSite vars can be left default — Vercel proxy makes the app same-origin, so `Lax` is fine.
 
-3. **Upload persistence caveat**: Railway/Render containers have ephemeral disks — complaint photos are lost on redeploy. For a demo this is acceptable; for persistence add a Railway Volume mounted at `/app/uploads` and set the storage path accordingly, or accept re-uploads.
+3. **Upload persistence caveat**: Railway containers have ephemeral disks — complaint photos are lost on redeploy. For a demo this is acceptable; for persistence add a Railway Volume mounted at `/app/uploads` and set the storage path accordingly.
+
+4. Deploy → **Networking → Generate Domain** on port 8080 → copy the URL (e.g. `https://backend-xxx.up.railway.app`).
 
 ### B3. Frontend (Vercel)
 
 ```bash
 cd frontend
 vercel login
-vercel --prod          # or connect the GitHub repo in the Vercel dashboard
+vercel --prod
 ```
 
-- **Root directory**: `frontend` (Vercel auto-detects Vite; `vercel.json` already contains the SPA rewrite).
-- **Environment variable** (Project → Settings → Environment Variables, then redeploy):
-
-  | Variable | Value |
-  |---|---|
-  | `VITE_API_URL` | `https://<your-app>.up.railway.app` (no trailing `/api` — axios base URL) |
-
-  Wait — check `axiosConfig.js`: `baseURL = VITE_API_URL || ''` and API modules call e.g. `api.post('/api/auth/login')`, so `VITE_API_URL` must be the **origin only** (`https://xxx.up.railway.app`).
+- **Root directory**: `frontend` (Vercel auto-detects Vite; `vercel.json` already contains the `/api` proxy rewrite).
+- **No `VITE_API_URL` needed** — the proxy makes `/api` requests same-origin.
+- **Important**: edit `frontend/vercel.json` and replace the backend URL with your actual Railway domain (the rewrite target).
 
 ### B4. Verify
 
 1. Open the Vercel URL → register a citizen → login → submit a complaint with photo.
 2. Login as `admin@civicfix.app` / `Admin@123` → verify → assign → staff start/complete with photos.
-3. Check browser DevTools → Network: requests go cross-origin with `withCredentials`, `X-XSRF-TOKEN` header present, `JSESSIONID`/`XSRF-TOKEN` cookies have `Secure; SameSite=None`.
-
-### Troubleshooting cross-site auth
-
-- **Login succeeds but next request is 401** → session cookie not stored: confirm `COOKIE_SECURE=true` and `SESSION_COOKIE_SAMESITE=None` on the backend, and the Vercel site is HTTPS.
-- **403 on POST but GET works** → CSRF cookie/header mismatch: confirm `APP_CSRF_COOKIE_SAME_SITE=None` and that the Vercel origin exactly matches `APP_CORS_ALLOWED_ORIGINS` (no trailing slash).
-- **CORS error in console** → origin mismatch; Vercel preview deploys get random `*.vercel.app` subdomains — add them or use only the production domain.
+3. Check browser DevTools → Network: `/api` requests go to the Vercel domain (same-origin), `JSESSIONID`/`XSRF-TOKEN` cookies are `HttpOnly; SameSite=Lax`.
 
 ## Production checklist
 
 - [ ] `DB_PASSWORD`/`DB_USERNAME` via env vars — never in the repo or command history
 - [ ] `COOKIE_SECURE=true` (HTTPS only)
-- [ ] `SESSION_COOKIE_SAMESITE=None` + `APP_CSRF_COOKIE_SAMESITE=None` when frontend/backend are on different sites
-- [ ] `APP_CORS_ALLOWED_ORIGINS` set to the exact frontend origin(s)
 - [ ] Demo accounts removed or passwords rotated (`data.sql` is dev-only)
 - [ ] `uploads/` writable **and persistent** (ephemeral disks lose attachments on redeploy)
 - [ ] `schema.sql`/`data.sql` run once; migrations in `db/` applied if upgrading
