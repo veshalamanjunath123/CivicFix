@@ -4,6 +4,7 @@ import com.civicfix.dto.ApiError;
 import com.civicfix.security.ActiveAccountFilter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -34,12 +35,19 @@ public class SecurityConfig {
 
     private final ObjectMapper objectMapper;
     private final ActiveAccountFilter activeAccountFilter;
+    private final List<String> allowedOrigins;
+    private final String csrfCookieSameSite;
 
-    public SecurityConfig(ObjectMapper objectMapper, ActiveAccountFilter activeAccountFilter) {
+    public SecurityConfig(ObjectMapper objectMapper, ActiveAccountFilter activeAccountFilter,
+                          @Value("${app.cors.allowed-origins:http://localhost:5173,http://localhost:3000,http://localhost:3001}")
+                          List<String> allowedOrigins,
+                          @Value("${app.csrf.cookie-same-site:Lax}") String csrfCookieSameSite) {
         // Spring Boot's auto-configured mapper already has the JavaTimeModule
         // registered, so LocalDateTime fields serialize correctly.
         this.objectMapper = objectMapper;
         this.activeAccountFilter = activeAccountFilter;
+        this.allowedOrigins = allowedOrigins;
+        this.csrfCookieSameSite = csrfCookieSameSite;
     }
 
     @Bean
@@ -65,14 +73,14 @@ public class SecurityConfig {
     private CookieCsrfTokenRepository csrfCookieRepository() {
         CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse();
         repository.setCookiePath("/");
-        repository.setCookieCustomizer(cookie -> cookie.sameSite("Lax"));
+        repository.setCookieCustomizer(cookie -> cookie.sameSite(csrfCookieSameSite));
         return repository;
     }
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of("http://localhost:5173", "http://localhost:3000", "http://localhost:3001"));
+        config.setAllowedOrigins(allowedOrigins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
         config.setAllowCredentials(true); // required so the browser sends the session cookie
