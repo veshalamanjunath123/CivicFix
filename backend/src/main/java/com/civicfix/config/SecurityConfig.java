@@ -82,6 +82,13 @@ public class SecurityConfig {
         return repository;
     }
 
+    private CsrfTokenRequestAttributeHandler csrfRequestHandler() {
+        CsrfTokenRequestAttributeHandler handler = new CsrfTokenRequestAttributeHandler();
+        // Load the token on every request, so a first-time visitor has the cookie before signing up.
+        handler.setCsrfRequestAttributeName(null);
+        return handler;
+    }
+
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
@@ -105,7 +112,7 @@ public class SecurityConfig {
             // never be sent to /api/complaints etc.
             .csrf(csrf -> csrf.csrfTokenRepository(csrfCookieRepository())
                 // The React app sends the raw cookie value back; the default handler expects a masked one.
-                .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
+                .csrfTokenRequestHandler(csrfRequestHandler()))
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/auth/register", "/api/auth/login", "/api/auth/logout").permitAll()
