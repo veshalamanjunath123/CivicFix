@@ -23,6 +23,7 @@ import org.springframework.security.web.authentication.logout.HttpStatusReturnin
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -73,7 +74,11 @@ public class SecurityConfig {
     private CookieCsrfTokenRepository csrfCookieRepository() {
         CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse();
         repository.setCookiePath("/");
-        repository.setCookieCustomizer(cookie -> cookie.sameSite(csrfCookieSameSite));
+        repository.setCookieCustomizer(cookie -> {
+            cookie.sameSite(csrfCookieSameSite);
+            // Browsers drop SameSite=None cookies that are not Secure.
+            if ("None".equalsIgnoreCase(csrfCookieSameSite)) cookie.secure(true);
+        });
         return repository;
     }
 
@@ -98,7 +103,9 @@ public class SecurityConfig {
             // cookiePath "/" is REQUIRED: without it the browser scopes the
             // cookie to the request's directory (e.g. /api/auth) and it would
             // never be sent to /api/complaints etc.
-            .csrf(csrf -> csrf.csrfTokenRepository(csrfCookieRepository()))
+            .csrf(csrf -> csrf.csrfTokenRepository(csrfCookieRepository())
+                // The React app sends the raw cookie value back; the default handler expects a masked one.
+                .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/auth/register", "/api/auth/login", "/api/auth/logout").permitAll()
