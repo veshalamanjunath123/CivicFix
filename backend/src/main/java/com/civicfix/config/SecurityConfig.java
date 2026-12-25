@@ -19,7 +19,6 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
-import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
@@ -126,7 +125,12 @@ public class SecurityConfig {
             )
             .logout(logout -> logout
                 .logoutUrl("/api/auth/logout")
-                .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.OK))
+                .logoutSuccessHandler((request, response, authentication) -> {
+                    // Logout clears the CSRF cookie; issue a new one so the next login works.
+                    CookieCsrfTokenRepository tokens = csrfCookieRepository();
+                    tokens.saveToken(tokens.generateToken(request), request, response);
+                    response.setStatus(HttpServletResponse.SC_OK);
+                })
                 .invalidateHttpSession(true)
                 .deleteCookies("JSESSIONID")
             )
