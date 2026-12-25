@@ -39,9 +39,9 @@ public class SecurityConfig {
     private final String csrfCookieSameSite;
 
     public SecurityConfig(ObjectMapper objectMapper, ActiveAccountFilter activeAccountFilter,
-                          @Value("${app.cors.allowed-origins:http://localhost:5173,http://localhost:3000,http://localhost:3001}")
+                          @Value("${app.cors.allowed.origins:http://localhost:5173,http://localhost:3000,http://localhost:3001}")
                           List<String> allowedOrigins,
-                          @Value("${app.csrf.cookie-same-site:Lax}") String csrfCookieSameSite) {
+                          @Value("${app.csrf.cookie.samesite:Lax}") String csrfCookieSameSite) {
         // Spring Boot's auto-configured mapper already has the JavaTimeModule
         // registered, so LocalDateTime fields serialize correctly.
         this.objectMapper = objectMapper;
